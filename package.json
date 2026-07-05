@@ -1,0 +1,14 @@
+{
+  "name": "connect-claude-to-chrome",
+  "version": "1.0.0",
+  "description": "CDP bridge that lets Claude drive any website in Chrome",
+  "type": "module",
+  "bin": { "browser": "./browser.mjs" },
+  "scripts": {
+    "server": "node bridge-server.mjs"
+  },
+  "dependencies": {
+    "playwright-core": "^1.49.0",
+    "ws": "^8.18.0"
+  }
+}

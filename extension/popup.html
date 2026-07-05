@@ -1,0 +1,18 @@
+<!doctype html>
+<meta charset="utf-8" />
+<style>
+  body { font: 13px system-ui, sans-serif; width: 240px; margin: 0; padding: 14px; color: #111; }
+  h1 { font-size: 14px; margin: 0 0 10px; }
+  .row { display: flex; align-items: center; gap: 8px; margin-bottom: 12px; }
+  .dot { width: 10px; height: 10px; border-radius: 50%; background: #9ca3af; }
+  .dot.on { background: #16a34a; }
+  #state { font-weight: 600; }
+  button { width: 100%; padding: 8px; border: 1px solid #d1d5db; border-radius: 6px; background: #f9fafb; cursor: pointer; }
+  button:hover { background: #f3f4f6; }
+  p { color: #6b7280; margin: 10px 0 0; line-height: 1.4; }
+</style>
+<h1>Connect Claude To Chrome</h1>
+<div class="row"><span id="dot" class="dot"></span><span id="state">checking…</span></div>
+<button id="reconnect">Reconnect</button>
+<p>Bridge server must be running: <code>node bridge-server.mjs</code></p>
+<script src="popup.js"></script>

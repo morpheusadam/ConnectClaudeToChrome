@@ -1,0 +1,10 @@
+{
+  "manifest_version": 3,
+  "name": "Connect Claude To Chrome",
+  "version": "1.0.0",
+  "description": "A bridge that lets Claude read pages and control your browser tabs through a local server.",
+  "permissions": ["tabs", "scripting", "activeTab", "storage", "alarms"],
+  "host_permissions": ["<all_urls>"],
+  "background": { "service_worker": "background.js" },
+  "action": { "default_popup": "popup.html", "default_title": "Claude Bridge" }
+}
