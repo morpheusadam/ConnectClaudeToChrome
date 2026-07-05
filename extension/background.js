@@ -56,6 +56,22 @@ chrome.runtime.onStartup.addListener(connect);
 chrome.runtime.onInstalled.addListener(connect);
 connect();
 
+// Allow automatic downloads everywhere so scripted "Download CSV/Excel" clicks
+// aren't blocked by Chrome's multiple-automatic-downloads protection.
+function allowAutomaticDownloads() {
+  for (const primaryPattern of ['https://*/*', 'http://*/*']) {
+    try {
+      chrome.contentSettings.automaticDownloads.set(
+        { primaryPattern, setting: 'allow' },
+        () => void chrome.runtime.lastError
+      );
+    } catch (e) { /* contentSettings may be unavailable */ }
+  }
+}
+chrome.runtime.onInstalled.addListener(allowAutomaticDownloads);
+chrome.runtime.onStartup.addListener(allowAutomaticDownloads);
+allowAutomaticDownloads();
+
 // Let the popup query connection state.
 chrome.runtime.onMessage.addListener((req, _sender, reply) => {
   if (req === 'status') reply({ connected: !!(ws && ws.readyState === WebSocket.OPEN) });
@@ -92,6 +108,23 @@ async function handle(action, p) {
     await chrome.tabs.update(t.id, { active: true });
     await chrome.windows.update(t.windowId, { focused: true });
     return { ok: true, id: t.id, url: t.url, title: t.title };
+  }
+
+  if (action === 'allowDownloads') {
+    const url = (p && p.url) || 'https://analytics.google.com/';
+    return await new Promise((resolve) => {
+      try {
+        chrome.contentSettings.automaticDownloads.set(
+          { primaryPattern: 'https://*/*', setting: 'allow' },
+          () => {
+            const setError = chrome.runtime.lastError ? chrome.runtime.lastError.message : null;
+            chrome.contentSettings.automaticDownloads.get({ primaryUrl: url }, (res) => {
+              resolve({ setError, current: res ? res.setting : null });
+            });
+          }
+        );
+      } catch (e) { resolve({ setError: String((e && e.message) || e), current: null }); }
+    });
   }
 
   const tab = await activeTab();
@@ -195,6 +228,17 @@ function clickFn(target) {
   }
   if (!el) return { ok: false, error: 'element not found: ' + target };
   el.scrollIntoView({ block: 'center' });
+  // Full pointer+mouse sequence so Angular Material / CDK menu items activate
+  // reliably (a bare .click() sometimes doesn't register on them).
+  const r = el.getBoundingClientRect();
+  const opts = { bubbles: true, cancelable: true, view: window,
+    clientX: r.left + r.width / 2, clientY: r.top + r.height / 2 };
+  try {
+    el.dispatchEvent(new PointerEvent('pointerdown', opts));
+    el.dispatchEvent(new MouseEvent('mousedown', opts));
+    el.dispatchEvent(new PointerEvent('pointerup', opts));
+    el.dispatchEvent(new MouseEvent('mouseup', opts));
+  } catch (e) { /* PointerEvent may be unavailable */ }
   el.click();
   return { ok: true, url: location.href };
 }

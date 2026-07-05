@@ -84,6 +84,21 @@ node claude-bridge.mjs screenshot out.png         # capture the visible tab
 A typical flow: `snapshot` to see what's on the page → `click @<n>` or
 `type` into a field → `read` to get the result.
 
+## Works on any site
+
+The extension holds `<all_urls>` host permissions, so `read` / `snapshot` /
+`click` / `type` / `screenshot` / `eval` work on **any** website you open — not
+just a specific one.
+
+**Downloads:** when Claude scripts a site's "Download CSV/Excel/file" button, the
+click isn't a real user gesture, so Chrome's *automatic-downloads* protection can
+block repeated downloads. The extension asks Chrome to allow automatic downloads
+on all sites at startup (`contentSettings`), which keeps scripted exports flowing.
+If a download is ever still blocked, allow it once at
+`chrome://settings/content/automaticDownloads` (set the default to *Sites can
+automatically download multiple files*, or add the site) — this is a one-time,
+browser-level setting the extension cannot fully override on its own.
+
 ## Security notes
 
 - The server binds to `127.0.0.1` only — it is not reachable from your network.
