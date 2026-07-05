@@ -3,6 +3,9 @@
 
 const WS_URL = 'ws://127.0.0.1:8766';
 let ws = null;
+let reconnectTimer = null;
+let backoff = 2000;
+const MAX_BACKOFF = 30000;
 
 function setBadge(on) {
   chrome.action.setBadgeText({ text: on ? 'ON' : 'off' });
@@ -11,9 +14,13 @@ function setBadge(on) {
 
 function connect() {
   if (ws && (ws.readyState === WebSocket.OPEN || ws.readyState === WebSocket.CONNECTING)) return;
+  // Skip while offline / network I/O suspended (e.g. during sleep). This is what
+  // caused the noisy ERR_NETWORK_IO_SUSPENDED errors — we back off and retry instead.
+  if (typeof navigator !== 'undefined' && navigator.onLine === false) { scheduleReconnect(); return; }
+  if (reconnectTimer) { clearTimeout(reconnectTimer); reconnectTimer = null; }
   try { ws = new WebSocket(WS_URL); } catch { scheduleReconnect(); return; }
 
-  ws.onopen = () => setBadge(true);
+  ws.onopen = () => { backoff = 2000; setBadge(true); };
   ws.onclose = () => { setBadge(false); scheduleReconnect(); };
   ws.onerror = () => { try { ws.close(); } catch {} };
   ws.onmessage = async (ev) => {
@@ -30,7 +37,17 @@ function connect() {
 }
 
 function send(obj) { if (ws && ws.readyState === WebSocket.OPEN) ws.send(JSON.stringify(obj)); }
-function scheduleReconnect() { setTimeout(connect, 3000); }
+
+function scheduleReconnect() {
+  if (reconnectTimer) return;                       // only one pending attempt
+  reconnectTimer = setTimeout(() => { reconnectTimer = null; connect(); }, backoff);
+  backoff = Math.min(backoff * 2, MAX_BACKOFF);     // exponential backoff
+}
+
+// Reconnect immediately when the network returns (e.g. waking from sleep).
+if (typeof self !== 'undefined' && self.addEventListener) {
+  self.addEventListener('online', () => { backoff = 2000; connect(); });
+}
 
 // Wake the service worker periodically and ensure the socket is up.
 chrome.alarms.create('keepalive', { periodInMinutes: 0.5 });
@@ -66,6 +83,17 @@ async function handle(action, p) {
     return tabs.map((t) => ({ id: t.id, active: t.active, url: t.url, title: t.title }));
   }
 
+  if (action === 'activate') {
+    const tabs = await chrome.tabs.query({});
+    let t = null;
+    if (p.id != null) t = tabs.find((x) => x.id === Number(p.id));
+    else if (p.match) t = tabs.find((x) => (x.url || '').includes(p.match));
+    if (!t) throw new Error('tab not found: ' + (p.id ?? p.match));
+    await chrome.tabs.update(t.id, { active: true });
+    await chrome.windows.update(t.windowId, { focused: true });
+    return { ok: true, id: t.id, url: t.url, title: t.title };
+  }
+
   const tab = await activeTab();
 
   switch (action) {
@@ -89,6 +117,10 @@ async function handle(action, p) {
       return await inject(tab.id, pressFn, [p.key]);
     case 'eval':
       return await inject(tab.id, evalFn, [p.expr], 'MAIN');
+    case 'html':
+      return await inject(tab.id, htmlFn);
+    case 'scroll':
+      return await inject(tab.id, scrollFn, [p.to]);
     case 'screenshot': {
       const dataUrl = await chrome.tabs.captureVisibleTab(tab.windowId, { format: 'png' });
       return { dataUrl };
@@ -193,4 +225,15 @@ function evalFn(expr) {
     const r = eval(expr);
     return typeof r === 'object' ? JSON.parse(JSON.stringify(r)) : r;
   } catch (e) { return 'EVAL ERROR: ' + e.message; }
+}
+
+function htmlFn() {
+  return document.documentElement.outerHTML.slice(0, 800000);
+}
+
+function scrollFn(to) {
+  if (to === 'bottom') window.scrollTo(0, document.body.scrollHeight);
+  else if (to === 'top') window.scrollTo(0, 0);
+  else window.scrollBy(0, Number(to) || 800);
+  return { ok: true, y: window.scrollY, height: document.body.scrollHeight };
 }

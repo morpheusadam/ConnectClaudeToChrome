@@ -38,6 +38,12 @@ switch (action) {
     break;
   }
   case 'tabs': print(await post('tabs', {})); break;
+  case 'activate': {
+    const a = args[0] || fail('activate needs a tab id or url match');
+    print(await post('activate', /^\d+$/.test(a) ? { id: a } : { match: a }));
+    break;
+  }
+  case 'scroll': print(await post('scroll', { to: args[0] || 'bottom' })); break;
   case 'goto': print(await post('goto', { url: args[0] || fail('goto needs a URL') })); break;
   case 'read': print(await post('read', {})); break;
   case 'snapshot': {
